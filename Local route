@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Transit Planner - Bus Timetable</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom styles for better mobile experience and aesthetics */
+        :root {
+            --primary: #4f46e5;
+            --secondary: #6366f1;
+            --background: #f8fafc;
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--background);
+        }
+        /* Custom scrollbar for better looks */
+        .custom-scroll::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background-color: var(--secondary);
+            border-radius: 10px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background-color: #e5e7eb;
+        }
+        .favorite-icon {
+            cursor: pointer;
+            transition: color 0.2s, transform 0.2s;
+        }
+        .favorite-icon:hover {
+            transform: scale(1.1);
+        }
+        .is-favorite {
+            color: #fbbf24; /* Amber 400 */
+        }
+        .not-favorite {
+            color: #d1d5db; /* Gray 300 */
+        }
+    </style>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'primary-indigo': '#4f46e5',
+                        'secondary-indigo': '#6366f1',
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="min-h-screen antialiased">
+
+    <div id="app" class="max-w-4xl mx-auto p-4 md:p-6">
+        <!-- Header -->
+        <header class="mb-6">
+            <h1 class="text-4xl font-extrabold text-primary-indigo mb-2">
+                Transit Planner
+            </h1>
+            <p class="text-gray-500">Select a route to view its real-time timetable.</p>
+        </header>
+        
+        <!-- Status/Error Message Display -->
+        <div id="status-message" class="hidden p-3 rounded-lg text-sm mb-4" role="alert"></div>
+
+        <!-- Route Selection and Direction Toggle -->
+        <div class="bg-white p-4 rounded-xl shadow-lg mb-6">
+            <label for="route-select" class="block text-sm font-medium text-gray-700 mb-2">
+                Choose Bus Route
+            </label>
+            <select id="route-select" class="w-full p-3 border border-gray-300 rounded-lg focus:ring-primary-indigo focus:border-primary-indigo transition duration-150 ease-in-out">
+                <option value="" disabled selected>-- Select a Route --</option>
+            </select>
+
+            <!-- Direction Toggle -->
+            <div id="direction-toggle-container" class="mt-4 hidden">
+                <label class="block text-sm font-medium text-gray-700 mb-2">Direction</label>
+                <div id="direction-toggles" class="flex rounded-lg overflow-hidden border border-primary-indigo/50">
+                    <!-- Toggles will be injected here -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Timetable Display Area -->
+        <div id="timetable-container" class="hidden">
+            <div class="bg-white p-4 rounded-xl shadow-lg">
+                <h2 id="current-route-header" class="text-2xl font-bold text-gray-800 mb-4"></h2>
+
+                <!-- Live Status Bar -->
+                <div id="live-status" class="flex items-center p-3 mb-4 rounded-lg bg-indigo-50 border border-indigo-200">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-primary-indigo mr-2" viewBox="0 0 20 20" fill="currentColor">
+                      <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-12a1 1 0 10-2 0v4a1 1 0 00.293.707l3 3a1 1 0 001.414-1.414L11 9.586V6z" clip-rule="evenodd" />
+                    </svg>
+                    <span class="text-sm font-medium text-primary-indigo">
+                        Live: The next available departure time for each stop is highlighted in <span class="text-white bg-primary-indigo px-1 rounded-full">Indigo</span>. Click <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 inline fill-current text-yellow-400" viewBox="0 0 20 20"><path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.817 2.053a1 1 0 00-.363 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.817-2.053a1 1 0 00-1.175 0l-2.817 2.053c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.363-1.118L2.094 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" /></svg> to save favorites.
+                    </span>
+                </div>
+
+                <!-- Search/Filter Input -->
+                <div class="mb-4">
+                    <input type="text" id="time-filter" placeholder="Filter by stop name or time (e.g., 'City Hall' or '08:30')"
+                           class="w-full p-3 border border-gray-300 rounded-lg focus:ring-primary-indigo focus:border-primary-indigo transition duration-150 ease-in-out">
+                </div>
+
+                <!-- Timetable Table -->
+                <div class="overflow-x-auto custom-scroll max-h-96">
+                    <table class="min-w-full divide-y divide-gray-200">
+                        <thead class="bg-gray-50 sticky top-0">
+                            <tr>
+                                <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider rounded-tl-lg">
+                                    Stop
+                                </th>
+                                <th id="time-columns-header" class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider rounded-tr-lg">
+                                    Departure Times
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody id="timetable-body" class="bg-white divide-y divide-gray-200">
+                            <!-- Timetable rows will be injected here -->
+                        </tbody>
+                    </table>
+                </div>
+
+                <p id="no-results-message" class="text-center text-gray-500 py-6 hidden">No stops or times match your search.</p>
+            </div>
+        </div>
+
+        <!-- Initial Message/Placeholder -->
+        <div id="initial-message" class="text-center py-20 bg-white rounded-xl shadow-lg">
+            <svg xmlns="http://www.w3.org/2000/svg" class="mx-auto h-12 w-12 text-primary-indigo mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+            <h3 class="text-lg font-medium text-gray-900">Ready to Plan Your Trip</h3>
+            <p class="mt-1 text-sm text-gray-500">Use the dropdown above to select the route you need information for.</p>
+            <p id="auth-status" class="mt-4 text-xs text-gray-400">Connecting to Transit Data...</p>
+        </div>
+    </div>
+
+    <script type="module">
+        // Firebase Imports
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Global Firebase Variables (will be initialized below)
+        let db;
+        let auth;
+        let userId = null;
+        let unsubscribeFavorites = null; // Listener cleanup function
+        let favoritesMap = {}; // Map to store favorite stops: {stopId: true}
+
+        // DOM Elements
+        const routeSelect = document.getElementById('route-select');
+        const directionToggleContainer = document.getElementById('direction-toggle-container');
+        const directionToggles = document.getElementById('direction-toggles');
+        const timetableContainer = document.getElementById('timetable-container');
+        const timetableBody = document.getElementById('timetable-body');
+        const currentRouteHeader = document.getElementById('current-route-header');
+        const timeFilterInput = document.getElementById('time-filter');
+        const timeColumnsHeader = document.getElementById('time-columns-header');
+        const initialMessage = document.getElementById('initial-message');
+        const noResultsMessage = document.getElementById('no-results-message');
+        const authStatus = document.getElementById('auth-status');
+        const statusMessage = document.getElementById('status-message');
+
+        // Mock Data (Moved outside script tag for clarity, but initialized globally here)
+        const MOCK_ROUTES = {
+            "Route 101 - Downtown Express": {
+                "Northbound (Main Terminal)": [
+                    { stop: "Main Terminal", times: ["07:00", "07:30", "08:00", "08:30", "09:00", "09:30"] },
+                    { stop: "City Hall / Library", times: ["07:12", "07:42", "08:12", "08:42", "09:12", "09:42"] },
+                    { stop: "Museum District", times: ["07:25", "07:55", "08:25", "08:55", "09:25", "09:55"] },
+                    { stop: "Tech Park East", times: ["07:45", "08:15", "08:45", "09:15", "09:45", "10:15"] },
+                    { stop: "University Gate", times: ["07:50", "08:20", "08:50", "09:20", "09:50", "10:20"] },
+                ],
+                "Southbound (University Gate)": [
+                    { stop: "University Gate", times: ["06:45", "07:15", "07:45", "08:15", "08:45", "09:15"] },
+                    { stop: "Tech Park West", times: ["06:50", "07:20", "07:50", "08:20", "08:50", "09:20"] },
+                    { stop: "Museum District", times: ["07:10", "07:40", "08:10", "08:40", "09:10", "09:40"] },
+                    { stop: "City Hall / Court", times: ["07:23", "07:53", "08:23", "08:53", "09:23", "09:53"] },
+                    { stop: "Main Terminal", times: ["07:35", "08:05", "08:35", "09:05", "09:35", "10:05"] },
+                ]
+            },
+            "Route 205 - Suburb Loop": {
+                "Clockwise (Central Hub)": [
+                    { stop: "Central Hub", times: ["06:00", "06:45", "07:30", "08:15", "09:00"] },
+                    { stop: "Greenwood Mall", times: ["06:15", "07:00", "07:45", "08:30", "09:15"] },
+                    { stop: "Oakland Estate", times: ["06:30", "07:15", "08:00", "08:45", "09:30"] },
+                    { stop: "River Road Stop", times: ["06:40", "07:25", "08:10", "08:55", "09:40"] },
+                    { stop: "Central Hub", times: ["07:00", "07:45", "08:30", "09:15", "10:00"] },
+                ],
+                "Counter-Clockwise (Central Hub)": [
+                    { stop: "Central Hub", times: ["06:30", "07:15", "08:00", "08:45", "09:30"] },
+                    { stop: "River Road Stop", times: ["06:40", "07:25", "08:10", "08:55", "09:40"] },
+                    { stop: "Oakland Estate", times: ["06:55", "07:40", "08:25", "09:10", "09:55"] },
+                    { stop: "Greenwood Mall", times: ["07:10", "07:55", "08:40", "09:25", "10:10"] },
+                    { stop: "Central Hub", times: ["07:30", "08:15", "09:00", "09:45", "10:30"] },
+                ]
+            },
+            "Route 310 - Airport Shuttle": {
+                "To Airport (Eastbound)": [
+                    { stop: "Downtown Stop", times: ["10:00", "11:00", "12:00", "13:00", "14:00", "15:00"] },
+                    { stop: "Hotel Zone", times: ["10:15", "11:15", "12:15", "13:15", "14:15", "15:15"] },
+                    { stop: "Airport Terminal 1", times: ["10:35", "11:35", "12:35", "13:35", "14:35", "15:35"] },
+                ],
+                "From Airport (Westbound)": [
+                    { stop: "Airport Terminal 1", times: ["10:45", "11:45", "12:45", "13:45", "14:45", "15:45"] },
+                    { stop: "Hotel Zone", times: ["11:05", "12:05", "13:05", "14:05", "15:05", "16:05"] },
+                    { stop: "Downtown Stop", times: ["11:20", "12:20", "13:20", "14:20", "15:20", "16:20"] },
+                ]
+            }
+        };
+
+        let selectedRouteName = null;
+        let selectedDirection = null;
+        let activeTimetableData = [];
+        let isAuthReady = false;
+
+        // --- Utility Functions ---
+
+        /**
+         * Displays a temporary status or error message.
+         * @param {string} message - The message content.
+         * @param {string} type - 'success', 'error', or 'info'.
+         */
+        function displayStatus(message, type) {
+            statusMessage.textContent = message;
+            statusMessage.classList.remove('hidden', 'bg-red-100', 'text-red-700', 'bg-green-100', 'text-green-700', 'bg-blue-100', 'text-blue-700');
+            statusMessage.classList.add(
+                type === 'error' ? 'bg-red-100' : type === 'success' ? 'bg-green-100' : 'bg-blue-100',
+                type === 'error' ? 'text-red-700' : type === 'success' ? 'text-green-700' : 'text-blue-700'
+            );
+            setTimeout(() => {
+                statusMessage.classList.add('hidden');
+            }, 3000);
+        }
+
+        /**
+         * Creates a unique ID for a stop based on its route and direction.
+         * This ID is used as the Firestore document ID.
+         * @param {string} stopName - The name of the stop.
+         * @returns {string} Unique stop ID.
+         */
+        function createStopId(stopName) {
+            return `${selectedRouteName}-${selectedDirection}-${stopName}`.replace(/[^a-zA-Z0-9-]/g, '_');
+        }
+
+        /**
+         * Checks if a scheduled time is in the future relative to the current local time.
+         * @param {string} timeStr - Time string in "HH:MM" format.
+         * @returns {number|null} Timestamp in milliseconds if in the future, otherwise null.
+         */
+        function isNextDeparture(timeStr) {
+            const now = new Date();
+            if (!timeStr.includes(':')) return null;
+
+            const [hours, minutes] = timeStr.split(':').map(Number);
+            const timeDate = new Date();
+            timeDate.setHours(hours, minutes, 0, 0);
+
+            if (timeDate.getTime() > now.getTime()) {
+                return timeDate.getTime();
+            }
+            return null;
+        }
+
+        // --- Firebase Logic ---
+
+        function initializeFirebase() {
+            setLogLevel('debug');
+            try {
+                const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+                const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+                const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+
+                onAuthStateChanged(auth, async (user) => {
+                    if (user) {
+                        userId = user.uid;
+                        authStatus.textContent = `User ID: ${userId} (Status: Authenticated)`;
+                        isAuthReady = true;
+                        // Start listening for favorites once authenticated
+                        loadFavoritesListener();
+                        // Re-render the timetable if one was selected pre-auth
+                        if (selectedRouteName && selectedDirection) {
+                            displayTimetable(MOCK_ROUTES[selectedRouteName][selectedDirection]);
+                        }
+                    } else {
+                        // Attempt to sign in
+                        if (initialAuthToken) {
+                            await signInWithCustomToken(auth, initialAuthToken).catch(err => {
+                                console.error("Custom token sign-in failed:", err);
+                                signInAnonymously(auth); // Fallback to anonymous
+                            });
+                        } else {
+                            signInAnonymously(auth);
+                        }
+                    }
+                });
+
+            } catch (error) {
+                console.error("Firebase initialization failed:", error);
+                authStatus.textContent = "Error: Failed to initialize Firebase.";
+            }
+        }
+
+        function getFavoritesCollectionRef() {
+             if (!userId) {
+                console.error("User ID is not defined.");
+                return null;
+            }
+            const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+            const FAVORITES_COLLECTION_PATH = `/artifacts/${appId}/users/${userId}/favorites`;
+            return collection(db, FAVORITES_COLLECTION_PATH);
+        }
+
+        /**
+         * Sets up a real-time listener for the user's favorite stops.
+         */
+        function loadFavoritesListener() {
+            if (!isAuthReady || !db || unsubscribeFavorites) return;
+
+            const favoritesCollectionRef = getFavoritesCollectionRef();
+            if (!favoritesCollectionRef) return;
+
+            // Clean up old listener if it exists
+            if (unsubscribeFavorites) {
+                unsubscribeFavorites();
+            }
+
+            unsubscribeFavorites = onSnapshot(favoritesCollectionRef, (snapshot) => {
+                favoritesMap = {}; // Reset map
+                snapshot.forEach((doc) => {
+                    // Use the document ID (which is the stopId) as the key
+                    favoritesMap[doc.id] = true;
+                });
+                
+                console.log("Favorites updated:", Object.keys(favoritesMap));
+
+                // Re-render the current timetable to reflect updated favorites
+                if (selectedRouteName && selectedDirection) {
+                    displayTimetable(MOCK_ROUTES[selectedRouteName][selectedDirection]);
+                }
+            }, (error) => {
+                console.error("Error listening to favorites:", error);
+                displayStatus(`Error fetching favorites: ${error.message}`, 'error');
+            });
+        }
+
+        /**
+         * Toggles a stop's favorite status in Firestore.
+         * @param {string} stopName - Name of the stop.
+         * @param {boolean} isCurrentlyFavorite - Current favorite status.
+         */
+        async function toggleFavoriteStop(stopName, isCurrentlyFavorite) {
+            if (!isAuthReady || !db) {
+                displayStatus("Authentication not ready. Please wait.", 'error');
+                return;
+            }
+
+            const stopId = createStopId(stopName);
+            const stopDocRef = doc(getFavoritesCollectionRef(), stopId);
+            
+            try {
+                if (isCurrentlyFavorite) {
+                    // Remove from favorites
+                    await deleteDoc(stopDocRef);
+                    displayStatus(`Removed ${stopName} from favorites.`, 'info');
+                } else {
+                    // Add to favorites
+                    await setDoc(stopDocRef, {
+                        route: selectedRouteName,
+                        direction: selectedDirection,
+                        stopName: stopName,
+                        timestamp: new Date().toISOString()
+                    });
+                    displayStatus(`Added ${stopName} to favorites!`, 'success');
+                }
+            } catch (error) {
+                console.error("Failed to toggle favorite:", error);
+                displayStatus(`Action failed: ${error.message}`, 'error');
+            }
+        }
+
+
+        // --- Core App Logic (Updated) ---
+
+        function initializeRoutes() {
+            routeSelect.innerHTML = '<option value="" disabled selected>-- Select a Route --</option>';
+            Object.keys(MOCK_ROUTES).forEach(routeName => {
+                const option = document.createElement('option');
+                option.value = routeName;
+                option.textContent = routeName;
+                routeSelect.appendChild(option);
+            });
+        }
+
+        function renderDirectionToggles(routeName) {
+            directionToggles.innerHTML = '';
+            const directions = Object.keys(MOCK_ROUTES[routeName]);
+
+            directions.forEach((direction, index) => {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.textContent = direction;
+                button.setAttribute('data-direction', direction);
+                button.className = `p-3 flex-1 text-sm font-semibold transition duration-150 ease-in-out
+                                    hover:bg-primary-indigo hover:text-white
+                                    ${index === 0 ? 'rounded-l-lg' : ''}
+                                    ${index === directions.length - 1 ? 'rounded-r-lg' : ''}
+                                    bg-white text-primary-indigo border-r border-primary-indigo/20 last:border-r-0`;
+
+                button.addEventListener('click', () => {
+                    directionToggles.querySelectorAll('button').forEach(btn => {
+                        btn.classList.remove('bg-primary-indigo', 'text-white');
+                        btn.classList.add('bg-white', 'text-primary-indigo');
+                    });
+                    button.classList.add('bg-primary-indigo', 'text-white');
+                    button.classList.remove('bg-white', 'text-primary-indigo');
+
+                    selectedDirection = direction;
+                    currentRouteHeader.textContent = `${routeName} - ${direction}`;
+                    displayTimetable(MOCK_ROUTES[routeName][direction]);
+                });
+
+                directionToggles.appendChild(button);
+            });
+
+            if (directions.length > 0) {
+                directionToggles.querySelector('button').click();
+            }
+
+            directionToggleContainer.classList.remove('hidden');
+        }
+
+        /**
+         * Displays the timetable for the given direction data and applies the current filter.
+         */
+        function displayTimetable(data) {
+            activeTimetableData = data;
+            const filterValue = timeFilterInput.value.toLowerCase().trim();
+            timetableBody.innerHTML = '';
+            noResultsMessage.classList.add('hidden');
+
+            const maxTimes = data.reduce((max, stop) => Math.max(max, stop.times.length), 0);
+            timeColumnsHeader.colSpan = maxTimes > 0 ? maxTimes : 1;
+
+            let rowCount = 0;
+
+            data.forEach(stop => {
+                const stopId = createStopId(stop.stop);
+                const isFavorite = !!favoritesMap[stopId];
+                const stopMatches = stop.stop.toLowerCase().includes(filterValue);
+                const timeMatches = stop.times.some(time => time.toLowerCase().includes(filterValue));
+
+                if (filterValue === '' || stopMatches || timeMatches) {
+                    rowCount++;
+                    const row = document.createElement('tr');
+                    row.className = 'hover:bg-gray-50 transition duration-100 ease-in-out';
+
+                    // Stop Name Cell
+                    const stopCell = document.createElement('td');
+                    stopCell.className = 'px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900 flex items-center';
+                    
+                    // Favorite Icon SVG
+                    const favIconSvg = `
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2 favorite-icon ${isFavorite ? 'is-favorite' : 'not-favorite'}" 
+                             viewBox="0 0 20 20" fill="currentColor" data-stop-name="${stop.stop}" data-is-favorite="${isFavorite}">
+                            <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.817 2.053a1 1 0 00-.363 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.817-2.053a1 1 0 00-1.175 0l-2.817 2.053c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.363-1.118L2.094 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+                        </svg>
+                    `;
+                    
+                    stopCell.innerHTML = favIconSvg + stop.stop;
+                    row.appendChild(stopCell);
+
+                    // Times Cell (merged)
+                    const timesCell = document.createElement('td');
+                    timesCell.className = 'px-4 py-3 whitespace-normal text-sm text-gray-700';
+                    timesCell.colSpan = maxTimes > 0 ? maxTimes : 1;
+
+                    // LIVE DEPARTURE LOGIC
+                    let closestFutureTimeMs = Infinity;
+                    let nextDepartureTimeStr = null;
+
+                    stop.times.forEach(time => {
+                        const futureTimeMs = isNextDeparture(time);
+                        if (futureTimeMs !== null && futureTimeMs < closestFutureTimeMs) {
+                            closestFutureTimeMs = futureTimeMs;
+                            nextDepartureTimeStr = time;
+                        }
+                    });
+
+                    const filteredTimes = stop.times.filter(time =>
+                        filterValue === '' || stop.stop.toLowerCase().includes(filterValue) || time.toLowerCase().includes(filterValue)
+                    );
+
+                    // Generate time spans with highlighting logic
+                    timesCell.innerHTML = filteredTimes.map(time => {
+                        let classes = "px-2 py-1 rounded-full text-xs font-medium mr-2 mb-1 inline-block transition duration-200 ease-in-out shadow-sm";
+
+                        if (filterValue !== '' && (stop.stop.toLowerCase().includes(filterValue) || time.toLowerCase().includes(filterValue))) {
+                            classes += " bg-yellow-400 text-gray-900 shadow-md";
+                        }
+                        else if (filterValue === '' && time === nextDepartureTimeStr) {
+                            classes += " bg-primary-indigo text-white shadow-lg transform scale-105 ring-2 ring-primary-indigo/50";
+                        }
+                        else {
+                            classes += " bg-indigo-100 text-primary-indigo";
+                        }
+
+                        return `<span class="${classes}">${time}</span>`;
+                    }).join('');
+
+                    row.appendChild(timesCell);
+                    timetableBody.appendChild(row);
+
+                    // Add click handler for the star icon
+                    row.querySelector('.favorite-icon').addEventListener('click', (e) => {
+                        const target = e.currentTarget;
+                        const stopName = target.getAttribute('data-stop-name');
+                        const isFav = target.getAttribute('data-is-favorite') === 'true';
+                        toggleFavoriteStop(stopName, isFav);
+                    });
+                }
+            });
+
+            if (rowCount === 0) {
+                noResultsMessage.classList.remove('hidden');
+            }
+
+            // Show main timetable view
+            initialMessage.classList.add('hidden');
+            timetableContainer.classList.remove('hidden');
+        }
+
+        // --- Event Listeners ---
+
+        routeSelect.addEventListener('change', (event) => {
+            selectedRouteName = event.target.value;
+            timeFilterInput.value = ''; // Clear filter on route change
+            renderDirectionToggles(selectedRouteName);
+        });
+
+        timeFilterInput.addEventListener('input', () => {
+            if (activeTimetableData.length > 0) {
+                displayTimetable(activeTimetableData);
+            }
+        });
+
+        // Initialize Firebase and the App
+        window.onload = () => {
+            initializeFirebase();
+            initializeRoutes();
+        };
+
+    </script>
+</body>
+</html>
+
